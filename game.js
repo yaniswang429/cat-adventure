@@ -1146,8 +1146,6 @@ function easeLevel(L) {
     cnt[en.type] = (cnt[en.type] || 0) + 1;
     return cnt[en.type] % 3 !== 0;
   });
-  // 3) 魔王血量 −2
-  for (const en of L.ents) if (en.type === 'boss' && !en.ufo) { en.hp = Math.max(3, en.hp - 2); en.max = en.hp; }
   // 4) 自動捲動慢一點
   if (L.scroll) L.scroll.speed *= 0.9;
 }
@@ -1373,7 +1371,7 @@ const LEVELS = [
       a.row(134, 137, 10, CRATE); a.set(135, 10, GIFT_NIP);
       a.check(142);
       a.fish(146, 152, 11);
-      a.arena(160, 189); a.boss(181);
+      a.arena(160, 189); a.boss(181, { hp: 14 });
       a.row(166, 168, 10, AWNING); a.row(181, 183, 10, AWNING);
       a.goal(192);
     },
@@ -1533,7 +1531,7 @@ const LEVELS = [
       a.check(144);
       a.row(147, 150, 10, CRATE); a.set(148, 10, GIFT_NIP); a.set(149, 10, GIFT_FISH);
       a.fish(151, 155, 11);
-      a.arena(160, 189); a.boss(181, { hp: 8, final: true });
+      a.arena(160, 189); a.boss(181, { hp: 20, final: true });
       a.row(165, 167, 10, AWNING); a.row(173, 176, 7, AWNING); a.row(181, 183, 10, AWNING);
       a.goal(192);
     },
@@ -2495,7 +2493,7 @@ function stomp(e) {
 // ----- 魔王：鼠王 -----
 function updateBoss(b) {
   if (!b.awake) return;
-  const p = Game.player, pcx = p.x + p.w / 2, bcx = b.x + b.w / 2, rage = b.max - b.hp;
+  const p = Game.player, pcx = p.x + p.w / 2, bcx = b.x + b.w / 2, rage = (b.max - b.hp) / b.max * (b.ufo || b.final ? 8 : 6);
   b.mt++; if (b.inv > 0) b.inv--;
   if (b.ufo) { updateUfo(b, p, rage); return; }
   b.vy = Math.min(b.vy + 0.6, 12);
