@@ -2624,11 +2624,47 @@ function updateArena() {
     banner(bossMsg(0), '#ff6b6b', 120);
     musicStart();
   }
+  if (A.active && !A.done && A.defeatT === 0) updateArenaBoxes(L, A, p);
   if (A.defeatT > 0 && --A.defeatT === 0) {
     A.active = false; A.done = true;
+    for (const bx of A.boxes || []) if (L.grid[bx.y][bx.x] === GIFT_NIP || L.grid[bx.y][bx.x] === USED) L.grid[bx.y][bx.x] = EMPTY;
     for (let y = 0; y < ROWS; y++) for (const c of [A.x1, A.x2]) if (L.grid[y][c] === BARRIER) L.grid[y][c] = EMPTY;
     banner(bossMsg(2), '#7ee081', 150); sfx('check'); musicStart();
   }
+}
+// 魔王戰：場上隨機冒出「升級箱」（頂一下：小貓 → 貓薄荷變大，大貓 → 毛線球）
+// 一次最多 1 個；被頂開後 3 秒消失，再過 8～12 秒換個位置冒出新的；身上還有毛線球時不出新的，等用完才出
+function updateArenaBoxes(L, A, p) {
+  if (!A.boxes) { A.boxes = []; A.boxT = 45; }              // 開打約 0.75 秒後出現第一個
+  for (const bx of A.boxes) {
+    if (!bx.usedT && L.grid[bx.y][bx.x] === USED) bx.usedT = 180;
+    if (bx.usedT && --bx.usedT === 0) { L.grid[bx.y][bx.x] = EMPTY; sparkle(bx.x * T + 16, bx.y * T + 16, 8, '#ffffff'); bx.gone = true; }
+  }
+  A.boxes = A.boxes.filter(bx => !bx.gone);
+  if (A.boxes.some(bx => L.grid[bx.y][bx.x] === GIFT_NIP)) return;   // 場上還有沒頂開的
+  A.boxT--;
+  if (p.yarn && p.ammo > 0) { if (A.boxT < 90) A.boxT = 90; return; }   // 身上還有毛線球：等用完才出新的（用完約 1.5 秒後出現）
+  if (A.boxT > 0) return;
+  const b = L.ents.find(e => e.type === 'boss' && !e.dead), bc = b ? (b.x + b.w / 2) / T : -99, pc = (p.x + p.w / 2) / T;
+  const cand = [];
+  for (let x = A.x1 + 3; x <= A.x2 - 3; x++) {
+    const sr = colSurface(L, x) / T, y = sr - 4;               // 地面上方第 4 格（跟一般驚喜箱一樣高）
+    if (sr > ROWS || y < 2) continue;
+    let ok = true;
+    for (let yy = y - 1; yy < sr; yy++) if (L.grid[yy][x] !== EMPTY) ok = false;
+    if (!ok || Math.abs(x + 0.5 - bc) < 4) continue;          // 不要出在魔王旁邊
+    if (p.x + p.w > x * T - 4 && p.x < x * T + T + 4 && p.y < y * T + T + 4 && p.y + p.h > y * T - 4) continue;   // 不要卡在貓身上
+    const d = Math.abs(x + 0.5 - pc);
+    cand.push({ x, y, w: d >= 2 && d <= 9 ? 3 : 1 });          // 離貓 2～9 格的位置比較容易被選到
+  }
+  A.boxT = 480 + Math.floor(Math.random() * 240);
+  if (!cand.length) { A.boxT = 30; return; }
+  let r = Math.random() * cand.reduce((t, c) => t + c.w, 0), c = cand[0];
+  for (const k of cand) { r -= k.w; if (r <= 0) { c = k; break; } }
+  L.grid[c.y][c.x] = GIFT_NIP; L.bumps[c.y * L.w + c.x] = 10;
+  A.boxes.push({ x: c.x, y: c.y, usedT: 0 });
+  sparkle(c.x * T + 16, c.y * T + 16, 14, '#ffe066'); sfx('sprout');
+  if (!Game.banner || Game.banner.t < 30) banner(p.big ? '🎁 升級箱出現了！頂開拿毛線球' : '🎁 升級箱出現了！頂開變大貓', '#ffe066', 90);
 }
 function bossMsg(i) {
   const m = Game.level.def.bossMsg || ['鼠王出現了！', '打倒鼠王了！', '出口打開了，回家吧！'];
