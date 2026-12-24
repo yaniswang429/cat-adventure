@@ -1959,8 +1959,37 @@ function rankList(board) {
   for (const r of board) if (!best[r.n] || r.s > best[r.n].s) best[r.n] = r;
   return Object.values(best).sort((a, b) => b.s - a.s || a.d - b.d);
 }
+// ---------- 練習模式（網址加 ?boss=2-3 或 ?level=2-3），分數不列入排行榜 ----------
+function parsePractice() {
+  try {
+    if (typeof location === 'undefined' || !location.search) return null;
+    const q = new URLSearchParams(location.search), boss = q.get('boss'), lvl = q.get('level');
+    const id = boss || lvl, i = LEVELS.findIndex(d => d.id === id);
+    if (i < 0) return null;
+    let cp = null;
+    if (boss) {
+      const L = buildLevel(LEVELS[i]); if (!L.arena) return { i, cp: null, boss: false };
+      const before = L.checks.filter(c => c.col < L.arena.x1).map(c => c.col);
+      cp = before.length ? Math.max(...before) : L.arena.x1 - 8;
+    }
+    return { i, cp, boss: !!boss };
+  } catch (e) { return null; }
+}
+Game.practice = parsePractice();
+function startPractice() {
+  const P = Game.practice;
+  startGame();
+  Game.levelIndex = P.i; Game.checkpoint = P.cp; loadLevel(P.i);
+  input.jump = false; input.fire = false;
+}
+function practiceLabel() { const P = Game.practice, d = LEVELS[P.i]; return `${d.id} ${d.name}${P.boss ? '・魔王戰' : ''}`; }
 function recordScore(won) {
   const name = Game.name || '無名貓', board = loadBoard();
+  if (Game.practice) {                                       // 練習不記分，只顯示目前的排行榜
+    const ol = Online.status === 'ok' && Online.list, list = ol || rankList(board);
+    Game.result = { name, score: Game.score, level: LEVELS[Game.levelIndex].id, won, best: 0, rank: 0, isBest: false, list: list.slice(0, 8), total: list.length, src: 'practice' };
+    return Promise.resolve();
+  }
   const prevBest = board.filter(r => r.n === name).reduce((m, r) => Math.max(m, r.s), -1);
   const entry = { n: name, s: Game.score, l: LEVELS[Game.levelIndex].id, w: won ? 1 : 0, d: Date.now() };
   board.push(entry);
@@ -2064,6 +2093,7 @@ function startGame() {
   loadLevel(0); Game.state = 'intro'; Game.timer = 150; sfx('start');
 }
 function continueGame() {
+  if (Game.practice) { startPractice(); return; }
   rollBells();
   Game.lives = START_LIVES; Game.score = 0; Game.fish = 0; Game.checkpoint = null; Game.power = 0; Game.ammo = 0;
   loadLevel(Game.levelIndex); Game.state = 'intro'; Game.timer = 150; sfx('start');
@@ -3751,6 +3781,7 @@ function drawHUD() {
   catIcon(30, 26); txt(`× ${Game.lives}`, 48, 26, 20, '#fff');
   drawFish(132, 26, 0, 1.2); txt(`× ${String(Game.fish).padStart(2, '0')}`, 150, 26, 20, '#fff');
   txt(`分數 ${String(Game.score).padStart(7, '0')}`, 250, 26, 20, '#fff');
+  if (Game.practice) txt('🎯 練習模式', 250, 52, 14, '#ffb3d0', 'left', 3);
   const def = LEVELS[Game.levelIndex] || LEVELS[0];
   txt(`${def.id}  ${def.name}`, 620, 26, 20, '#ffd54a', 'center');
   txt(`時間 ${Game.time}`, 935, 26, 20, Game.time <= hurryAt() ? (Game.level && Game.level.def.clockBonus && Game.frame % 30 < 15 ? '#ffffff' : '#ff6b6b') : '#fff', 'right');
@@ -3812,7 +3843,12 @@ function drawTitle() {
   txt('🤖 掃地機器人、雪球怪、刺栗子不能踩，用毛線球打！', 318, 373, 16, '#ffb3b3', 'left', 3);
   txt('🎁 驚喜箱：小魚乾、貓薄荷、毛線球、幸運貓鈴', 318, 398, 16, '#c9ff9a', 'left', 3);
   txt('📦 有些紙箱裡藏著金色魚（多一條命）', 318, 421, 15, '#ffe9a0', 'left', 3);
-  if (Math.floor(f / 30) % 2 === 0) txt('按 Enter 或空白鍵開始（手機請點畫面）', VW / 2, 470, 24, '#ffffff', 'center', 6);
+  if (Game.practice) {
+    ctx.fillStyle = 'rgba(200,50,110,.9)'; rrPath(ctx, VW / 2 - 260, 442, 520, 54, 14); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,235,.8)'; ctx.lineWidth = 2; ctx.stroke();
+    txt(`🎯 練習模式：${practiceLabel()}`, VW / 2, 460, 21, '#ffffff', 'center', 4);
+    txt(Math.floor(f / 30) % 2 === 0 ? '按 Enter 或點畫面開始（分數不列入排行榜）' : ' ', VW / 2, 484, 15, '#ffe9a0', 'center', 3);
+  } else if (Math.floor(f / 30) % 2 === 0) txt('按 Enter 或空白鍵開始（手機請點畫面）', VW / 2, 470, 24, '#ffffff', 'center', 6);
   const top = (Online.status === 'ok' && Online.list && Online.list[0]) || rankList(loadBoard())[0];
   txt(`👤 玩家：${Game.name || '（未設定）'}　${TOUCH ? '點這裡更換' : '按 Q 更換'}`, VW / 2, 506, 18, '#ffe9a0', 'center', 4);
   if (top) txt(`${Online.status === 'ok' ? '🌏 線上' : '🏆 '}第一名 ${top.n}　${top.s} 分`, VW / 2, 530, 14, '#ffd54a', 'center', 3);
@@ -3846,13 +3882,13 @@ function drawEndScreen(title, color, sub, hint) {
   txt('這次分數', lx, 250, 18, '#cfe8ff', 'center', 3);
   txt(String(R.score), lx, 290, 44, '#fff', 'center', 6);
   txt(`到達 ${R.level}`, lx, 330, 17, '#cfe8ff', 'center', 3);
-  txt(`你的最佳 ${R.best} 分`, lx, 364, 19, '#ffd54a', 'center', 4);
-  txt(R.src === 'loading' ? '排名計算中…' : R.rank > 0 ? `${R.src === 'online' ? '線上' : '本機'}排行第 ${R.rank} 名（共 ${R.total} 位）` : '線上排名：前 300 名以外', lx, 394, 17, '#ffd0e8', 'center', 3);
+  txt(R.src === 'practice' ? '🎯 練習模式' : `你的最佳 ${R.best} 分`, lx, 364, 19, R.src === 'practice' ? '#ffb3d0' : '#ffd54a', 'center', 4);
+  txt(R.src === 'practice' ? '練習模式：不列入排名' : R.src === 'loading' ? '排名計算中…' : R.rank > 0 ? `${R.src === 'online' ? '線上' : '本機'}排行第 ${R.rank} 名（共 ${R.total} 位）` : '線上排名：前 300 名以外', lx, 394, 17, '#ffd0e8', 'center', 3);
   if (R.isBest && Math.floor(Game.frame / 20) % 2 === 0) txt('🎉 新的個人紀錄！', lx, 430, 20, '#7ee081', 'center', 4);
   // 右：排行榜
   const x0 = 440, x1 = 870;
   ctx.fillStyle = 'rgba(255,255,255,.06)'; rrPath(ctx, x0 - 10, 190, x1 - x0 + 20, 266, 12); ctx.fill();
-  txt(R.src === 'online' ? '🌏 線上玩家排行榜' : R.src === 'loading' ? '🌏 線上排行榜連線中…' : '🏆 本機玩家排行榜', (x0 + x1) / 2, 210, 22, '#ffd54a', 'center', 4);
+  txt(R.src === 'practice' ? '🏆 排行榜（練習不列入）' : R.src === 'online' ? '🌏 線上玩家排行榜' : R.src === 'loading' ? '🌏 線上排行榜連線中…' : '🏆 本機玩家排行榜', (x0 + x1) / 2, 210, 22, '#ffd54a', 'center', 4);
   if (R.src === 'offline') txt('（連不上網路，先顯示這台裝置的紀錄）', (x0 + x1) / 2, 446, 13, '#ffb3b3', 'center', 3);
   const medal = ['🥇', '🥈', '🥉'];
   if (!R.list.length) txt('還沒有紀錄', (x0 + x1) / 2, 300, 18, '#ccc', 'center', 3);
@@ -3975,7 +4011,7 @@ function drawSelect() {
   txt('命數會重新變成 4 條，從選擇的世界第一關開始', VW / 2, 492, 16, '#ffd0e8', 'center', 3);
 }
 function confirmAction() {
-  if (Game.state === 'title') { startGame(); input.jump = false; }
+  if (Game.state === 'title') { if (Game.practice) startPractice(); else startGame(); input.jump = false; }
   else if (Game.state === 'select') startAt(Game.sel);
   else if (Game.state === 'gameover') continueGame();
   else if (Game.state === 'win') toTitle();
