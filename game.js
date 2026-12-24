@@ -1104,7 +1104,7 @@ function buildLevel(def) {
     gull(x, y, range = 64) { L.ents.push(mkEnt('crow', x * T, y * T, { bx: x * T, by: y * T, range, gull: true })); },
     jfish(x, period, offset) { L.ents.push(mkEnt('jfish', x * T, ROWS * T + 20, { bx: x * T, period, wait: offset + 1, vx: 0.7 })); },
     icicle(x, row) { L.ents.push(mkEnt('icicle', x * T + 9, row * T, { shake: 0 })); },
-    boss(x, o = {}) { const hp = o.hp || 6; ground('boss', x, { hp, max: hp, final: !!o.final, noJump: !!o.noJump, mode: 'sleep', mt: 0, inv: 0, awake: false, cyc: -1, dir: -1 }); },
+    boss(x, o = {}) { const hp = o.hp || 6; ground('boss', x, { hp, max: hp, final: !!o.final, noJump: !!o.noJump, topThrow: !!o.topThrow, mode: 'sleep', mt: 0, inv: 0, awake: false, cyc: -1, dir: -1 }); },
     arena(x1, x2) { L.arena = { x1, x2, active: false, done: false, defeatT: 0 }; for (let y = 0; y < 14; y++) L.grid[y][x2] = BARRIER; },
     plat(x, y, wt, axis, range, speed, phase = 0) { L.plats.push({ kind: 'move', ox: x * T, oy: y * T, x: x * T, y: y * T, w: wt * T, h: 14, axis, range, speed, t: phase, dx: 0, dy: 0 }); },
     fall(x, y, wt) { L.plats.push({ kind: 'fall', ox: x * T, oy: y * T, x: x * T, y: y * T, w: wt * T, h: 14, trig: 0, vy: 0, dx: 0, dy: 0 }); },
@@ -1532,7 +1532,7 @@ const LEVELS = [
       a.check(144);
       a.row(147, 150, 10, CRATE); a.set(148, 10, GIFT_NIP); a.set(149, 10, GIFT_FISH);
       a.fish(151, 155, 11);
-      a.arena(160, 189); a.boss(181, { hp: 14, final: true, noJump: true });   // 3-4：走路、丟起司、叫小老鼠，不會跳
+      a.arena(160, 189); a.boss(181, { hp: 14, final: true, noJump: true, topThrow: true });   // 3-4：走路、丟起司、叫小老鼠，不會跳
       a.row(165, 167, 10, AWNING); a.row(173, 176, 7, AWNING); a.row(181, 183, 10, AWNING);
       a.goal(192);
     },
@@ -2564,7 +2564,7 @@ function updateBoss(b) {
       break;
     case 'throw': {
       b.vx = 0; b.dir = pcx < bcx ? -1 : 1;
-      const throws = rage >= 4 ? [20, 55, 90] : [20, 60];   // 一次 2 個；被打掉約 2/3 的血後一次 3 個
+      const throws = [20, 55, 90];                          // 一次丟 3 個
       if (throws.includes(b.mt)) throwCheese(b, p);
       if (b.mt > throws[throws.length - 1] + 25) { b.mode = 'walk'; b.mt = 0; }
       break;
@@ -2621,7 +2621,12 @@ function dropBomb(b, vx = 0) {
 }
 function throwCheese(b, p) {
   const bcx = b.x + b.w / 2, pcx = p.x + p.w / 2;
-  // 從前方（面向的那一側）、肩膀以下的高度丟出；弧線最高點也低於鼠王頭頂，踩頭時不會被起司打到
+  if (b.topThrow) {                                          // 3-4：從頭頂往上拋，畫高高的弧線落向貓咪
+    const vx = clamp((pcx - bcx) / 48 + rnd(-0.7, 0.7), -6.5, 6.5);
+    Game.level.eshots.push({ x: bcx - 8, y: b.y + 4, w: 16, h: 12, vx, vy: -9 - rnd(0, 2), rot: 0, remove: false });
+    sfx('throw'); return;
+  }
+  // 2-3：從前方（面向的那一側）、肩膀以下的高度丟出；弧線最高點也低於鼠王頭頂，踩頭時不會被起司打到
   const dir = pcx < bcx ? -1 : 1, sx = dir > 0 ? b.x + b.w - 2 : b.x - 14, sy = b.y + 24;
   const dist = Math.abs(pcx - (sx + 8));
   const vx = dir * clamp(dist / 26 + rnd(-0.4, 0.4), 2.6, 7.5);
