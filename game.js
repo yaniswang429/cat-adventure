@@ -1015,6 +1015,7 @@ function musicStart() {
   if (!Music.timer) Music.timer = setInterval(musicTick, 40);
 }
 function musicStop() { Music.playing = false; }
+function ratKingFight() { const L = Game.level; return bossActive() && L.ents.some(e => e.type === 'boss' && !e.ufo); }
 function bossActive() { const A = Game.level && Game.level.arena; return !!(A && A.active && !A.done); }
 function musicTick() {
   if (!Music.playing || !AC || !Game.level) return;
@@ -2379,7 +2380,7 @@ function updateEntities() {
     if (e.turnCD > 0) e.turnCD--;
     if (e.dead === 'squish') { if (--e.deadT <= 0) e.remove = true; continue; }
     if (e.dead === 'flip') { e.vy += 0.5; e.y += e.vy; e.x += e.vx; if (e.y > VH + 64) e.remove = true; continue; }
-    if (ITEMS.has(e.type) && e.emerge > 0) { e.emerge--; e.y -= 1; if (e.emerge === 0) e.dir = p.x + p.w / 2 < e.x + e.w / 2 ? -1 : 1; continue; }
+    if (ITEMS.has(e.type) && e.emerge > 0) { e.emerge--; e.y -= 1; if (e.emerge === 0 && ratKingFight()) e.dir = p.x + p.w / 2 < e.x + e.w / 2 ? -1 : 1; continue; }   // 鼠王戰：道具往貓咪跑；一般關卡照舊往右
     switch (e.type) {
       case 'mouse': walker(e, 1.0); break;
       case 'robot': walker(e, 0.75); break;
