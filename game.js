@@ -2535,9 +2535,9 @@ function updateBoss(b) {
       if (b.mt > 80) { b.mode = 'walk'; b.mt = 0; }
       break;
     case 'walk':
-      b.vx = b.dir * (1.3 + rage * 0.25);
+      b.vx = b.dir * (0.9 + rage * 0.12);                 // 追貓咪的速度：約貓咪走路的一半（越生氣稍微快一點）
       if (b.mt % 45 === 0) b.dir = pcx < bcx ? -1 : 1;
-      if (b.mt > 110 - rage * 8) {
+      if (b.mt > 190 - rage * 8) {                         // 走一段時間才出招（丟起司不要太密集）
         const order = (b.final ? ['jump', 'throw', 'summon'] : ['jump', 'throw']).filter(m => !(b.noJump && m === 'jump'));
         b.cyc = (b.cyc + 1) % order.length; b.mode = order[b.cyc]; b.mt = 0;
       }
@@ -2564,7 +2564,7 @@ function updateBoss(b) {
       break;
     case 'throw': {
       b.vx = 0; b.dir = pcx < bcx ? -1 : 1;
-      const throws = rage >= 3 ? [20, 38, 56, 74] : [20, 40, 60];
+      const throws = rage >= 4 ? [20, 55, 90] : [20, 60];   // 一次 2 個；被打掉約 2/3 的血後一次 3 個
       if (throws.includes(b.mt)) throwCheese(b, p);
       if (b.mt > throws[throws.length - 1] + 25) { b.mode = 'walk'; b.mt = 0; }
       break;
