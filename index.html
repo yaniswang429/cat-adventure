@@ -6,6 +6,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0d1020">
+<meta name="apple-mobile-web-app-title" content="小橘貓">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>小橘貓回家記 🐱</title>
 <script>
   // 判斷是不是手機 / 平板：任何一個條件成立就顯示畫面外的觸控按鈕
@@ -115,5 +120,10 @@
   window.CAT_BOARD_URL = window.CAT_BOARD_URL || 'https://cat-adventure-1f383-default-rtdb.asia-southeast1.firebasedatabase.app';
 </script>
 <script src="game.js"></script>
+<script>
+  // 離線快取（PWA）：加到主畫面後沒網路也能玩
+  if ('serviceWorker' in navigator && location.protocol !== 'file:')
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+</script>
 </body>
 </html>
