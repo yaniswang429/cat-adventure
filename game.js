@@ -2379,7 +2379,7 @@ function updateEntities() {
     if (e.turnCD > 0) e.turnCD--;
     if (e.dead === 'squish') { if (--e.deadT <= 0) e.remove = true; continue; }
     if (e.dead === 'flip') { e.vy += 0.5; e.y += e.vy; e.x += e.vx; if (e.y > VH + 64) e.remove = true; continue; }
-    if (ITEMS.has(e.type) && e.emerge > 0) { e.emerge--; e.y -= 1; continue; }
+    if (ITEMS.has(e.type) && e.emerge > 0) { e.emerge--; e.y -= 1; if (e.emerge === 0) e.dir = p.x + p.w / 2 < e.x + e.w / 2 ? -1 : 1; continue; }
     switch (e.type) {
       case 'mouse': walker(e, 1.0); break;
       case 'robot': walker(e, 0.75); break;
@@ -2620,8 +2620,11 @@ function dropBomb(b, vx = 0) {
 }
 function throwCheese(b, p) {
   const bcx = b.x + b.w / 2, pcx = p.x + p.w / 2;
-  const vx = clamp((pcx - bcx) / 48 + rnd(-0.7, 0.7), -6.5, 6.5);
-  Game.level.eshots.push({ x: bcx - 8, y: b.y + 4, w: 16, h: 12, vx, vy: -9 - rnd(0, 2), rot: 0, remove: false });
+  // 從前方（面向的那一側）、肩膀以下的高度丟出；弧線最高點也低於鼠王頭頂，踩頭時不會被起司打到
+  const dir = pcx < bcx ? -1 : 1, sx = dir > 0 ? b.x + b.w - 2 : b.x - 14, sy = b.y + 24;
+  const dist = Math.abs(pcx - (sx + 8));
+  const vx = dir * clamp(dist / 26 + rnd(-0.4, 0.4), 2.6, 7.5);
+  Game.level.eshots.push({ x: sx, y: sy, w: 16, h: 12, vx, vy: -3.4, rot: 0, remove: false });
   sfx('throw');
 }
 function damageBoss(b, n, invT) {
@@ -2676,21 +2679,27 @@ function updateArenaBoxes(L, A, p) {
   if (p.yarn && p.ammo > 0) { if (A.boxT < 90) A.boxT = 90; return; }   // 身上還有毛線球：等用完才出新的（用完約 1.5 秒後出現）
   if (A.boxT > 0) return;
   const b = L.ents.find(e => e.type === 'boss' && !e.dead), bc = b ? (b.x + b.w / 2) / T : -99, pc = (p.x + p.w / 2) / T;
-  const cand = [];
-  for (let x = A.x1 + 3; x <= A.x2 - 3; x++) {
+  const cand = [], away = pc < bc ? -1 : 1;                   // 遠離鼠王的方向
+  for (let x = A.x1 + 1; x <= A.x2 - 2; x++) {
     const sr = colSurface(L, x) / T, y = sr - 4;               // 地面上方第 4 格（跟一般驚喜箱一樣高）
     if (sr > ROWS || y < 2) continue;
     let ok = true;
     for (let yy = y - 1; yy < sr; yy++) if (L.grid[yy][x] !== EMPTY) ok = false;
     if (!ok || Math.abs(x + 0.5 - bc) < 4) continue;          // 不要出在魔王旁邊
     if (p.x + p.w > x * T - 4 && p.x < x * T + T + 4 && p.y < y * T + T + 4 && p.y + p.h > y * T - 4) continue;   // 不要卡在貓身上
-    const d = Math.abs(x + 0.5 - pc);
-    cand.push({ x, y, w: d >= 2 && d <= 9 ? 3 : 1 });          // 離貓 2～9 格的位置比較容易被選到
+    const off = (x + 0.5 - pc) * away;                        // >0：在貓咪遠離鼠王的那一側
+    const tier = off >= 0.5 && off <= 6 ? 0                   // 第一優先：貓咪旁邊 1～6 格、遠離鼠王那側
+      : off > -1.5 && off < 0.5 ? 1                           // 第二：貓咪正上方附近
+      : off > -4 && Math.abs(x + 0.5 - bc) > Math.abs(pc - bc) - 2 ? 2 : 3;
+    cand.push({ x, y, tier, d: Math.abs(off) });
   }
   A.boxT = 480 + Math.floor(Math.random() * 240);
   if (!cand.length) { A.boxT = 30; return; }
-  let r = Math.random() * cand.reduce((t, c) => t + c.w, 0), c = cand[0];
-  for (const k of cand) { r -= k.w; if (r <= 0) { c = k; break; } }
+  const bestTier = Math.min(...cand.map(k => k.tier));
+  let pool = cand.filter(k => k.tier === bestTier);
+  if (bestTier === 3) pool = pool.sort((a, b) => a.d - b.d).slice(0, 3);   // 都不理想時選離貓最近的
+  if (p.big) pool = cand;                                    // 已經是大貓：位置隨機（仍不會出在鼠王旁邊）
+  const c = pool[Math.floor(Math.random() * pool.length)];
   L.grid[c.y][c.x] = GIFT_NIP; L.bumps[c.y * L.w + c.x] = 10;
   A.boxes.push({ x: c.x, y: c.y, usedT: 0 });
   sparkle(c.x * T + 16, c.y * T + 16, 14, '#ffe066'); sfx('sprout');
