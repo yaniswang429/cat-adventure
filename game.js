@@ -1103,7 +1103,7 @@ function buildLevel(def) {
     gull(x, y, range = 64) { L.ents.push(mkEnt('crow', x * T, y * T, { bx: x * T, by: y * T, range, gull: true })); },
     jfish(x, period, offset) { L.ents.push(mkEnt('jfish', x * T, ROWS * T + 20, { bx: x * T, period, wait: offset + 1, vx: 0.7 })); },
     icicle(x, row) { L.ents.push(mkEnt('icicle', x * T + 9, row * T, { shake: 0 })); },
-    boss(x, o = {}) { const hp = o.hp || 6; ground('boss', x, { hp, max: hp, final: !!o.final, mode: 'sleep', mt: 0, inv: 0, awake: false, cyc: -1, dir: -1 }); },
+    boss(x, o = {}) { const hp = o.hp || 6; ground('boss', x, { hp, max: hp, final: !!o.final, noJump: !!o.noJump, mode: 'sleep', mt: 0, inv: 0, awake: false, cyc: -1, dir: -1 }); },
     arena(x1, x2) { L.arena = { x1, x2, active: false, done: false, defeatT: 0 }; for (let y = 0; y < 14; y++) L.grid[y][x2] = BARRIER; },
     plat(x, y, wt, axis, range, speed, phase = 0) { L.plats.push({ kind: 'move', ox: x * T, oy: y * T, x: x * T, y: y * T, w: wt * T, h: 14, axis, range, speed, t: phase, dx: 0, dy: 0 }); },
     fall(x, y, wt) { L.plats.push({ kind: 'fall', ox: x * T, oy: y * T, x: x * T, y: y * T, w: wt * T, h: 14, trig: 0, vy: 0, dx: 0, dy: 0 }); },
@@ -1371,7 +1371,7 @@ const LEVELS = [
       a.row(134, 137, 10, CRATE); a.set(135, 10, GIFT_NIP);
       a.check(142);
       a.fish(146, 152, 11);
-      a.arena(160, 189); a.boss(181, { hp: 14 });
+      a.arena(160, 189); a.boss(181, { hp: 10, noJump: true });   // 2-3：會走路、丟起司，不會跳
       a.row(166, 168, 10, AWNING); a.row(181, 183, 10, AWNING);
       a.goal(192);
     },
@@ -1531,7 +1531,7 @@ const LEVELS = [
       a.check(144);
       a.row(147, 150, 10, CRATE); a.set(148, 10, GIFT_NIP); a.set(149, 10, GIFT_FISH);
       a.fish(151, 155, 11);
-      a.arena(160, 189); a.boss(181, { hp: 20, final: true });
+      a.arena(160, 189); a.boss(181, { hp: 14, final: true, noJump: true });   // 3-4：走路、丟起司、叫小老鼠，不會跳
       a.row(165, 167, 10, AWNING); a.row(173, 176, 7, AWNING); a.row(181, 183, 10, AWNING);
       a.goal(192);
     },
@@ -2507,7 +2507,7 @@ function updateBoss(b) {
       b.vx = b.dir * (1.3 + rage * 0.25);
       if (b.mt % 45 === 0) b.dir = pcx < bcx ? -1 : 1;
       if (b.mt > 110 - rage * 8) {
-        const order = b.final ? ['jump', 'throw', 'summon'] : ['jump', 'throw'];
+        const order = (b.final ? ['jump', 'throw', 'summon'] : ['jump', 'throw']).filter(m => !(b.noJump && m === 'jump'));
         b.cyc = (b.cyc + 1) % order.length; b.mode = order[b.cyc]; b.mt = 0;
       }
       break;
