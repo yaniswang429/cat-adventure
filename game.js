@@ -1015,7 +1015,6 @@ function musicStart() {
   if (!Music.timer) Music.timer = setInterval(musicTick, 40);
 }
 function musicStop() { Music.playing = false; }
-function ratKingFight() { const L = Game.level; return bossActive() && L.ents.some(e => e.type === 'boss' && !e.ufo); }
 function bossActive() { const A = Game.level && Game.level.arena; return !!(A && A.active && !A.done); }
 function musicTick() {
   if (!Music.playing || !AC || !Game.level) return;
@@ -1115,12 +1114,14 @@ function buildLevel(def) {
   for (const [e, x] of auto) e.y = colSurface(L, x) - e.h;
   for (const c of L.checks) c.y = colSurface(L, c.col);
   L.goalY = colSurface(L, Math.floor(L.goalX / T) + 2);
-  if (def.easy) easeLevel(L);
+  if (def.easy || def.mild) easeLevel(L, def.easy ? 'easy' : 'mild');
   return L;
 }
-// 前 10 關的「簡單模式」：洞變窄、敵人變少、魔王血變少、捲動變慢
-function easeLevel(L) {
-  const W = L.w, B = ROWS - 1, arenaX = L.arena ? L.arena.x1 * T : Infinity;
+// 難度調整：前 10 關「簡單模式」（洞左右各窄 1 格、敵人少 1/3、捲動變慢）
+//           後 10 關「普通模式」（5 格以上的洞落地那側窄 1 格、敵人少 1/4、砲台和強風弱一點）
+function easeLevel(L, mode = 'easy') {
+  const W = L.w, B = ROWS - 1, arenaX = L.arena ? L.arena.x1 * T : Infinity, mild = mode === 'mild';
+  const noPits = L.def.swim || L.plats.some(pl => pl.kind === 'raft');   // 游泳關、紙箱船關的水道不動
   // 1) 寬度 ≥ 4 的洞，左右各填 1 格地面（照抄旁邊那一格的地面高度）
   const blocked = x => L.plats.some(pl => {
     const r = pl.kind === 'move' && pl.axis === 'x' ? pl.range : 0;
@@ -1133,20 +1134,22 @@ function easeLevel(L) {
     if (isSolid(L.grid[B][x]) || !isSolid(L.grid[B][x - 1])) continue;
     let e = x; while (e < W - 1 && !isSolid(L.grid[B][e])) e++;      // 洞是 x..e-1
     const wd = e - x;
-    if (wd >= 4 && x * T < arenaX && isSolid(L.grid[B][e])) {
-      if (!blocked(x)) copyCol(x - 1, x);
+    if (!noPits && wd >= (mild ? 5 : 4) && x * T < arenaX && isSolid(L.grid[B][e])) {
+      if (!mild && !blocked(x)) copyCol(x - 1, x);
       if (!blocked(e - 1)) copyCol(e, e - 1);
     }
     x = e;
   }
-  // 2) 每種敵人每 3 隻拿掉 1 隻（魔王場地裡的不動）
+  // 2) 每種敵人每 3 隻（普通模式每 4 隻）拿掉 1 隻（魔王場地裡的不動）
   const cnt = {};
   L.ents = L.ents.filter(en => {
     if (!ENEMY.has(en.type) && en.type !== 'icicle') return true;
     if (en.x >= arenaX) return true;
     cnt[en.type] = (cnt[en.type] || 0) + 1;
-    return cnt[en.type] % 3 !== 0;
+    return cnt[en.type] % (mild ? 4 : 3) !== 0;
   });
+  // 3) 普通模式：砲台發射間隔拉長 1.25 倍
+  if (mild) for (const c of L.cannons) c.period = Math.round(c.period * 1.25);
   // 4) 自動捲動慢一點
   if (L.scroll) L.scroll.speed *= 0.9;
 }
@@ -1902,7 +1905,7 @@ const FEATURES = {
   '5-5': '最終決戰！打倒鼠博士的飛碟',
 };
 for (const d of LEVELS) d.feature = d.feature || FEATURES[d.id] || '';
-LEVELS.forEach((d, i) => { d.easy = i < 10; });          // 前 10 關（1-1 ～ 3-4）是簡單模式
+LEVELS.forEach((d, i) => { d.easy = i < 10; d.mild = i >= 10; });   // 前 10 關＝簡單模式；後 10 關（4-1 ～ 5-5）＝普通模式（比簡單模式難一點）
 
 // ---------- 遊戲狀態 ----------
 const START_LIVES = 4;
@@ -2283,7 +2286,7 @@ function updatePlayer() {
     if (p.onGround) p.coyote = 10; else if (p.coyote > 0) p.coyote--;
     if (p.jumpBuf > 0 && p.coyote > 0) {
       p.vy = -(10.3 + Math.abs(p.vx) * 0.28); p.jumpBuf = 0; p.coyote = 0; p.onGround = false; p.onPlat = null;
-      p.minHold = D.easy ? 14 : 10;                       // 輕點「跳」也保證跳到一定高度（手機上很常只點一下）
+      p.minHold = D.easy ? 14 : D.mild ? 12 : 10;                      // 輕點「跳」也保證跳到一定高度（手機上很常只點一下）
       p.squash = 1.3; sfx('jump'); dust(p.x + p.w / 2, p.y + p.h, 4);
     }
     if (p.springT > 0) p.springT--;
@@ -2358,6 +2361,7 @@ function updatePlayer() {
 // ---------- 敵人、道具、魔王 ----------
 function walker(e, spd, edgeTurn = true) {
   if (Game.level.def.easy) spd *= 0.85;                  // 前 10 關敵人走慢一點
+  else if (Game.level.def.mild) spd *= 0.92;             // 後 10 關稍微慢一點
   e.vx = e.dir * spd; e.vy = Math.min(e.vy + 0.5, 10);
   if (moveX(e, e.vx)) e.dir *= -1;
   const r = moveY(e, e.vy); e.onGround = r.landed;
@@ -2380,7 +2384,7 @@ function updateEntities() {
     if (e.turnCD > 0) e.turnCD--;
     if (e.dead === 'squish') { if (--e.deadT <= 0) e.remove = true; continue; }
     if (e.dead === 'flip') { e.vy += 0.5; e.y += e.vy; e.x += e.vx; if (e.y > VH + 64) e.remove = true; continue; }
-    if (ITEMS.has(e.type) && e.emerge > 0) { e.emerge--; e.y -= 1; if (e.emerge === 0 && ratKingFight()) e.dir = p.x + p.w / 2 < e.x + e.w / 2 ? -1 : 1; continue; }   // 鼠王戰：道具往貓咪跑；一般關卡照舊往右
+    if (ITEMS.has(e.type) && e.emerge > 0) { e.emerge--; e.y -= 1; if (e.emerge === 0 && bossActive()) e.dir = p.x + p.w / 2 < e.x + e.w / 2 ? -1 : 1; continue; }   // 魔王戰：道具往貓咪跑；一般關卡照舊往右
     switch (e.type) {
       case 'mouse': walker(e, 1.0); break;
       case 'robot': walker(e, 0.75); break;
@@ -2439,9 +2443,12 @@ function updateEntities() {
         break;
       case 'key': case 'clock': e.y = e.by + Math.sin(e.t * 0.07 + e.seed) * 3; break;
       case 'lamp': break;
-      case 'nip': itemWalk(e, 1.6); break;
-      case 'gfish': itemWalk(e, 2.0); break;
-      case 'bell': { const r = itemWalk(e, 2.0); if (r.landed) e.vy = -7; break; }
+      case 'nip': case 'gfish': case 'bell': {
+        if (bossActive()) { const dx = p.x + p.w / 2 - (e.x + e.w / 2); if (Math.abs(dx) > 6) e.dir = Math.sign(dx); }   // 魔王戰：一路追著貓咪跑
+        const r = itemWalk(e, e.type === 'nip' ? 1.6 : 2.0);
+        if (e.type === 'bell' && r.landed) e.vy = -7;
+        break;
+      }
       case 'yarnItem': break;
       case 'cushion': if (e.comp > 0) e.comp--; break;
       case 'boss': updateBoss(e); break;
@@ -2755,7 +2762,8 @@ function updateShots() {
 function updateMechanics() {
   const L = Game.level, p = Game.player, D = L.def;
   if (D.wind) {
-    const ph = Game.frame % 480, w = ph < 200 ? D.wind : ph < 240 ? 0 : ph < 440 ? -D.wind : 0;
+    const wv = D.wind * (D.mild ? 0.85 : 1);                 // 普通模式風力小一點
+    const ph = Game.frame % 480, w = ph < 200 ? wv : ph < 240 ? 0 : ph < 440 ? -wv : 0;
     if (w !== 0 && Math.sign(w) !== Math.sign(L.windNow)) banner(w > 0 ? '順風 ➜➜' : '⬅⬅ 逆風！', '#cfe8ff', 70);
     L.windNow = w;
   }
